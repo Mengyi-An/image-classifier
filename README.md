@@ -8,6 +8,8 @@ Try one of the example images or upload your own, and the page will show the thr
 
 The demo also has an [image search tab](https://mengyi-an.github.io/image-classifier/#search) that uses CLIP to search 5,000 COCO photos by text or by image. That part is built in my [image-search](https://github.com/Mengyi-An/image-search) project, and this repo just hosts its files in `docs/search.js` and `docs/search/`.
 
+The [object detection tab](https://mengyi-an.github.io/image-classifier/#detect) uses OWL-ViT to box the 80 COCO objects in an uploaded photo, or any objects you describe in words. It comes from my [object-detection](https://github.com/Mengyi-An/object-detection) project, with its files in `docs/detect.js` and `docs/detect/`.
+
 ## Results
 
 I trained a baseline and two comparison runs, one without data augmentation and one without dropout. Each run trained for 100 epochs with the same seed and was tracked with MLflow. The best epoch was picked on a validation set, and the test set was only used once at the end.
@@ -32,6 +34,7 @@ src/
   export_demo.py   export to ONNX for the browser demo, with a check against PyTorch
 docs/              the browser demo (GitHub Pages)
   search.js, search/   the image search tab, exported by the image-search project
+  detect.js, detect/   the object detection tab, exported by the object-detection project
 figures/           result plots
 ```
 

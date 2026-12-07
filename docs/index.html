@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Image Classifier and Search</title>
-  <meta name="description" content="Two in-browser demos: a small PyTorch CNN that classifies images into 10 CIFAR-10 classes, and CLIP text-to-image and image-to-image search over COCO photos.">
+  <title>Image Classification, Search and Detection</title>
+  <meta name="description" content="Three in-browser demos: a small PyTorch CNN that classifies images into 10 CIFAR-10 classes, CLIP text-to-image and image-to-image search over COCO photos, and open-vocabulary object detection with OWL-ViT.">
   <style>
     :root {
       --bg: #f6f7f9;
@@ -173,19 +173,51 @@
     .result img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; background: var(--bar-bg); }
     .result span { display: block; padding: 2px 4px; font-variant-numeric: tabular-nums; }
     .empty { color: var(--muted); }
+
+    /* Object detection tab: boxes are absolutely positioned in % of the image, so they scale with it */
+    .detect-controls { display: grid; gap: 12px; }
+    .detect-controls .dropzone { margin-top: 0; }
+    .threshold { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 0.9rem; }
+    .threshold input { flex: 1; min-width: 0; accent-color: var(--accent); }
+    .threshold output { min-width: 2.5em; text-align: right; font-variant-numeric: tabular-nums; }
+    .stage { position: relative; display: inline-block; max-width: 100%; line-height: 0; }
+    .stage img { max-width: 100%; max-height: 560px; border-radius: 8px; }
+    .box { position: absolute; border: 2px solid; border-radius: 2px; pointer-events: none; }
+    .box span {
+      position: absolute;
+      left: -2px;
+      bottom: 100%;
+      padding: 1px 5px;
+      color: #fff;
+      font-size: 0.72rem;
+      line-height: 1.4;
+      white-space: nowrap;
+      border-radius: 3px 3px 3px 0;
+    }
+    .box.below span { top: 0; bottom: auto; border-radius: 0 0 3px 0; }
+    .found { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+    .found span {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--bar-bg);
+      font-size: 0.85rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .found i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
   </style>
 </head>
 <body>
   <main>
     <header>
-      <h1>Image Classifier and Search</h1>
-      <p>Two demos that run entirely in your browser: classify an image with a CNN trained from scratch,
-        or search photos with words or images using CLIP.</p>
+      <h1>Image Classification, Search and Detection</h1>
+      <p>Three demos that run entirely in your browser: classify an image with a CNN trained from scratch,
+        search photos with words or images using CLIP, or find any object you name with OWL-ViT.</p>
     </header>
 
     <nav class="tabs" role="tablist">
       <button class="tab" role="tab" id="tab-button-classify" aria-selected="true" aria-controls="tab-classify">Classify</button>
       <button class="tab" role="tab" id="tab-button-search" aria-selected="false" aria-controls="tab-search">Image search</button>
+      <button class="tab" role="tab" id="tab-button-detect" aria-selected="false" aria-controls="tab-detect">Object detection</button>
     </nav>
 
     <div id="tab-classify" role="tabpanel">
@@ -248,6 +280,43 @@
           The first search downloads it (about 65 MB, plus 90 MB for image uploads); later visits use the browser cache.
           Photos: <a href="https://cocodataset.org">COCO 2017</a> validation set.</p>
         <p>Your image never leaves your browser. Embedding and evaluation code: <a href="https://github.com/Mengyi-An/image-search">github.com/Mengyi-An/image-search</a></p>
+      </footer>
+    </div>
+
+    <div id="tab-detect" role="tabpanel" hidden>
+      <p class="tab-intro">Find objects in a photo and draw a box around each one.
+        Leave the text empty to look for the 80 everyday objects of the COCO dataset,
+        or type your own, like <em>red cup, person wearing a hat</em>: OWL-ViT compares every part of the image with your words,
+        so it is not limited to a fixed list. <span id="detect-map"></span></p>
+
+      <div class="search-layout">
+        <section class="card detect-controls">
+          <form class="search-form" id="detect-form">
+            <input type="text" id="detect-text" placeholder="Objects to find, separated by commas (empty = 80 COCO objects)" disabled>
+            <button type="submit" id="detect-button" disabled>Detect</button>
+          </form>
+          <label class="dropzone" id="detect-dropzone">
+            <input type="file" id="detect-file" accept="image/*" disabled>
+            <strong>Upload an image</strong> or drag it here
+          </label>
+          <label class="threshold">Minimum score
+            <input type="range" id="detect-threshold" min="0.05" max="0.6" step="0.01" value="0.2">
+            <output id="detect-threshold-value">0.20</output>
+          </label>
+          <p class="status" id="detect-status">Open this tab to load the detection model.</p>
+        </section>
+
+        <section class="card">
+          <div id="detect-stage"><p class="empty">Upload an image to see the boxes here.</p></div>
+          <div class="found" id="detect-found"></div>
+        </section>
+      </div>
+
+      <footer>
+        <p>The model is <a href="https://huggingface.co/google/owlvit-base-patch32">OWL-ViT B/32</a> (CLIP plus two small heads that predict a box and a score for each of 576 image patches),
+          running in your browser with Transformers.js. The first detection downloads it (about 156 MB); later visits use the browser cache.
+          One image takes a few seconds.</p>
+        <p>Your image never leaves your browser. Detection and evaluation code: <a href="https://github.com/Mengyi-An/object-detection">github.com/Mengyi-An/object-detection</a></p>
       </footer>
     </div>
   </main>
@@ -378,6 +447,193 @@
       .catch((err) => setStatus(`Could not load the model: ${err.message}`, true));
   </script>
 
+  <script src="detect.js"></script>
+  <script>
+    // The object detection tab. Exposes DetectTab.open(), called by the tab switcher below.
+    const DetectTab = (() => {
+      const LOWEST = 0.05;   // detect once with the slider's lowest value, the slider only filters
+      // Box colors sit on top of photos, so they are the same in light and dark mode
+      const COLORS = ["#2f6fde", "#d6452f", "#1f9d55", "#c27c0e", "#8e44ad", "#0f8a9d", "#c2185b", "#5d6d1e"];
+      const ui = {
+        form: document.getElementById("detect-form"),
+        text: document.getElementById("detect-text"),
+        button: document.getElementById("detect-button"),
+        dropzone: document.getElementById("detect-dropzone"),
+        file: document.getElementById("detect-file"),
+        threshold: document.getElementById("detect-threshold"),
+        thresholdValue: document.getElementById("detect-threshold-value"),
+        status: document.getElementById("detect-status"),
+        stage: document.getElementById("detect-stage"),
+        found: document.getElementById("detect-found"),
+        map: document.getElementById("detect-map"),
+      };
+      let loading = null;
+      let busy = false;
+      let meta = null;
+      let imageUrl = null;     // the current image, kept so a new text can be run on it
+      let imageSize = null;
+      let detections = [];     // everything above LOWEST, filtered by the slider when drawn
+
+      function setStatus(text, isError = false) {
+        ui.status.textContent = text;
+        ui.status.classList.toggle("error", isError);
+      }
+
+      function open() {
+        if (loading) return;
+        loading = ObjectDetector.load((text) => setStatus(text))
+          .then((loaded) => {
+            meta = loaded;
+            ui.threshold.value = meta.threshold;
+            ui.thresholdValue.textContent = Number(meta.threshold).toFixed(2);
+            if (meta.coco_ap) {
+              ui.map.textContent = `On the 5,000 COCO validation photos it reaches ${(meta.coco_ap * 100).toFixed(1)} mAP without any training on them.`;
+            }
+            ui.text.disabled = false;
+            ui.button.disabled = false;
+            ui.file.disabled = false;
+            setStatus("Ready. Upload an image.");
+          })
+          .catch((err) => {
+            loading = null;
+            setStatus(`Could not load the detection model: ${err.message}`, true);
+          });
+      }
+
+      // "red cup, person wearing a hat" -> ["red cup", "person wearing a hat"]; empty -> the 80 COCO names
+      function readLabels() {
+        const labels = ui.text.value.split(",").map((s) => s.trim()).filter((s) => s.length > 0);
+        return labels.length > 0 ? labels : meta.categories;
+      }
+
+      function colorOf(label, order) {
+        if (!order.has(label)) order.set(label, COLORS[order.size % COLORS.length]);
+        return order.get(label);
+      }
+
+      function draw() {
+        if (!imageUrl) return;
+        const threshold = Number(ui.threshold.value);
+        const shown = detections.filter((d) => d.score >= threshold);
+        const order = new Map();   // label -> color, in order of the best score
+
+        const stage = document.createElement("div");
+        stage.className = "stage";
+        const img = document.createElement("img");
+        img.src = imageUrl;
+        img.alt = "uploaded image";
+        stage.append(img);
+
+        for (const d of shown) {
+          const color = colorOf(d.label, order);
+          const box = document.createElement("div");
+          box.className = "box";
+          box.style.borderColor = color;
+          box.style.left = `${(d.box.xmin / imageSize.width) * 100}%`;
+          box.style.top = `${(d.box.ymin / imageSize.height) * 100}%`;
+          box.style.width = `${((d.box.xmax - d.box.xmin) / imageSize.width) * 100}%`;
+          box.style.height = `${((d.box.ymax - d.box.ymin) / imageSize.height) * 100}%`;
+          if (d.box.ymin / imageSize.height < 0.05) box.classList.add("below");   // keep the tag inside the image
+          const tag = document.createElement("span");
+          tag.style.background = color;
+          tag.textContent = `${d.label} ${d.score.toFixed(2)}`;
+          box.append(tag);
+          stage.append(box);
+        }
+        ui.stage.replaceChildren(stage);
+
+        // one chip per label: how many boxes were found
+        const counts = new Map();
+        for (const d of shown) counts.set(d.label, (counts.get(d.label) || 0) + 1);
+        const chips = [];
+        for (const [label, count] of counts) {
+          const chip = document.createElement("span");
+          const dot = document.createElement("i");
+          dot.style.background = order.get(label);
+          chip.append(dot, `${label} × ${count}`);
+          chips.push(chip);
+        }
+        ui.found.replaceChildren(...chips);
+        if (shown.length === 0) {
+          const none = document.createElement("span");
+          none.textContent = "Nothing above this score. Try a lower minimum score.";
+          ui.found.replaceChildren(none);
+        }
+      }
+
+      async function run() {
+        if (busy || !imageUrl) return;
+        busy = true;
+        ui.button.disabled = true;
+        try {
+          const labels = readLabels();
+          setStatus(labels === meta.categories ? "Looking for the 80 COCO objects…" : `Looking for: ${labels.join(", ")}…`);
+          detections = await ObjectDetector.detect(imageUrl, labels, LOWEST);
+          draw();
+          setStatus("");
+        } catch (err) {
+          setStatus(err.message, true);
+        } finally {
+          busy = false;
+          ui.button.disabled = false;
+        }
+      }
+
+      function readSize(url) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
+          img.onerror = () => reject(new Error("Could not read this image."));
+          img.src = url;
+        });
+      }
+
+      async function handleFile(file) {
+        if (!file || ui.file.disabled) return;
+        if (!file.type.startsWith("image/")) {
+          setStatus("Please choose an image file.", true);
+          return;
+        }
+        if (imageUrl) URL.revokeObjectURL(imageUrl);
+        imageUrl = URL.createObjectURL(file);
+        try {
+          imageSize = await readSize(imageUrl);
+        } catch (err) {
+          setStatus(err.message, true);
+          return;
+        }
+        detections = [];
+        draw();
+        run();
+      }
+
+      ui.form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (!imageUrl) {
+          setStatus("Upload an image first.");
+          return;
+        }
+        run();
+      });
+      ui.threshold.addEventListener("input", () => {
+        ui.thresholdValue.textContent = Number(ui.threshold.value).toFixed(2);
+        draw();
+      });
+      ui.file.addEventListener("change", () => handleFile(ui.file.files[0]));
+      ["dragenter", "dragover"].forEach((type) => ui.dropzone.addEventListener(type, (e) => {
+        e.preventDefault();
+        ui.dropzone.classList.add("dragover");
+      }));
+      ["dragleave", "drop"].forEach((type) => ui.dropzone.addEventListener(type, (e) => {
+        e.preventDefault();
+        ui.dropzone.classList.remove("dragover");
+      }));
+      ui.dropzone.addEventListener("drop", (e) => handleFile(e.dataTransfer.files[0]));
+
+      return { open };
+    })();
+  </script>
+
   <script src="search.js"></script>
   <script>
     // Tabs and the image search tab. Wrapped in a function so its names
@@ -387,6 +643,7 @@
       const tabs = {
         classify: { button: document.getElementById("tab-button-classify"), panel: document.getElementById("tab-classify") },
         search: { button: document.getElementById("tab-button-search"), panel: document.getElementById("tab-search") },
+        detect: { button: document.getElementById("tab-button-detect"), panel: document.getElementById("tab-detect") },
       };
       const ui = {
         form: document.getElementById("search-form"),
@@ -413,12 +670,14 @@
           tabs[key].button.setAttribute("aria-selected", String(selected));
           tabs[key].panel.hidden = !selected;
         }
-        // #search in the address bar opens the search tab directly
-        history.replaceState(null, "", name === "search" ? "#search" : location.pathname);
+        // #search or #detect in the address bar opens that tab directly
+        history.replaceState(null, "", name === "classify" ? location.pathname : `#${name}`);
         if (name === "search") startLoading();
+        if (name === "detect") DetectTab.open();
       }
       tabs.classify.button.addEventListener("click", () => showTab("classify"));
       tabs.search.button.addEventListener("click", () => showTab("search"));
+      tabs.detect.button.addEventListener("click", () => showTab("detect"));
 
       // ---------- loading (only when the tab is opened) ----------
       function startLoading() {
@@ -543,6 +802,7 @@
       }
 
       if (location.hash === "#search") showTab("search");
+      if (location.hash === "#detect") showTab("detect");
     })();
   </script>
 </body>
